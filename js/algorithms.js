@@ -183,7 +183,7 @@
     const n = t.n;
     let max = 0;
     for (let i = 0; i < n; i++) if (t.a[i] > max) max = t.a[i];
-    for (let exp = 1; Math.floor(max / exp) > 0; exp *= 10) {
+    for (let exp = 1; exp <= Math.max(1, max); exp *= 10) {
       t.range(0, n - 1);
       const buckets = Array.from({ length: 10 }, () => []);
       for (let i = 0; i < n; i++) {
@@ -325,6 +325,17 @@
     },
   };
 
+  // Race ticks only advance on measured work. Include every visual marker
+  // in the replay, and sweep the final markers on the last measured tick.
+  function raceTimeline(ops) {
+    const offsets = [0];
+    ops.forEach((op, i) => {
+      if (['c', 's', 'w', 'r'].includes(op.t)) offsets.push(i + 1);
+    });
+    offsets[offsets.length - 1] = ops.length;
+    return offsets;
+  }
+
   function trace(key, input) {
     const algo = ALGOS[key];
     if (!algo) throw new Error('Unknown algorithm: ' + key);
@@ -401,7 +412,7 @@
     return { values };
   }
 
-  const api = { ALGOS, PRESETS, trace, makeInput, parseCustom };
+  const api = { ALGOS, PRESETS, raceTimeline, trace, makeInput, parseCustom };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SortBench = api;
 })(typeof window !== 'undefined' ? window : globalThis);

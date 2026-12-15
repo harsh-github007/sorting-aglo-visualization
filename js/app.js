@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const { ALGOS, PRESETS, trace, makeInput, parseCustom } = window.SortBench;
+  const { ALGOS, PRESETS, raceTimeline, trace, makeInput, parseCustom } = window.SortBench;
   const CK = 512;
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => n.toLocaleString('en-US');
@@ -63,6 +63,7 @@
   function buildPanel(key) {
     const tr = trace(key, S.input);
     const ops = tr.ops;
+    const offsets = S.race ? raceTimeline(ops) : null;
     const cps = [];
     const st = fresh(S.input);
     for (let k = 0; k <= ops.length; k++) {
@@ -86,7 +87,7 @@
 
     const canvas = el.querySelector('canvas');
     const p = {
-      key, ops, cps, st: fresh(S.input), at: 0, hl: [], line: -1,
+      key, ops, cps, offsets, ticks: offsets ? offsets.length - 1 : ops.length, st: fresh(S.input), at: 0, hl: [], line: -1,
       max: Math.max(1, ...S.input),
       el, canvas, ctx: canvas.getContext('2d'), w: 0, h: 0,
       chip: el.querySelector('.chip'),
@@ -206,9 +207,10 @@
       let state = 'ready', text = 'Ready';
       if (done[i]) {
         const other = S.panels[1 - i];
-        const first = S.panels.length === 2 && p.ops.length < other.ops.length;
+        const first = other && p.ticks < other.ticks;
+        const tie = other && p.ticks === other.ticks;
         state = first ? 'winner' : 'done';
-        text = (first ? 'Finished first · ' : 'Sorted · ') + fmt(p.ops.length) + ' steps';
+        text = (tie ? 'Tie · ' : first ? 'Finished first · ' : 'Sorted · ') + fmt(p.ticks) + ' steps';
       } else if (p.at > 0) {
         state = 'running'; text = 'Running';
       }
@@ -223,7 +225,7 @@
     S.pos = Math.max(0, Math.min(k, S.maxLen));
     for (const p of S.panels) {
       const prev = p.at;
-      seek(p, S.pos);
+      seek(p, p.offsets ? p.offsets[Math.min(S.pos, p.ticks)] : S.pos);
       updatePanel(p, prev);
     }
     updateChips();
@@ -320,7 +322,7 @@
       measuredFor = sig;
       S.measured = Object.keys(ALGOS).map((k) => {
         const { counts } = trace(k, S.input);
-        return { k, c: counts.c, s: counts.s, w: counts.w, total: counts.c + counts.s + counts.w + counts.r };
+        return { k, ...counts, total: counts.c + counts.s + counts.w + counts.r };
       }).sort((a, b) => a.total - b.total);
     }
     const rows = S.measured;
@@ -331,7 +333,7 @@
       return `<tr data-key="${r.k}" tabindex="0" class="${current.has(r.k) ? 'current' : ''}" aria-label="Load ${ALGOS[r.k].name}">
         <td class="rank">${String(i + 1).padStart(2, '0')}</td>
         <td>${ALGOS[r.k].name}</td>
-        <td class="num opt">${fmt(r.c)}</td><td class="num opt">${fmt(r.s)}</td><td class="num opt">${fmt(r.w)}</td>
+        <td class="num opt">${fmt(r.c)}</td><td class="num opt">${fmt(r.s)}</td><td class="num opt">${fmt(r.w)}</td><td class="num opt">${fmt(r.r)}</td>
         <td class="num"><b>${fmt(r.total)}</b></td>
         <td class="meter opt"><div><i style="width:${pct.toFixed(1)}%"></i></div></td>
         <td>${ALGOS[r.k].avg}</td>
@@ -339,7 +341,8 @@
     }).join('');
     const shape = S.custom ? 'your own numbers' : PRESETS[S.preset].toLowerCase() + ' input';
     const best = rows[0], worst = rows[rows.length - 1];
-    $('compareNote').textContent = `${S.input.length} values, ${shape}. ${ALGOS[best.k].name} did the least work and ${ALGOS[worst.k].name} did ${Math.round(worst.total / Math.max(1, best.total))}× as much. Total work counts comparisons, swaps, writes and reads.`;
+    const leaders = rows.filter(r => r.total === best.total).map(r => ALGOS[r.k].name);
+    $('compareNote').textContent = `${S.input.length} values, ${shape}. Lowest count (${fmt(best.total)}): ${leaders.join(', ')}. Highest: ${fmt(worst.total)}. Each race step counts one comparison, swap, write or explicit read. Visual markers take no extra race steps. These counts do not measure runtime.`;
   }
 
   function loadFromTable(row) {
@@ -365,7 +368,7 @@
     S.panels = keys.map(buildPanel);
     S.panels.forEach((p) => box.appendChild(p.el));
     S.panels.forEach((p) => size(p));
-    S.maxLen = Math.max(...S.panels.map((p) => p.ops.length));
+    S.maxLen = Math.max(...S.panels.map((p) => p.ticks));
     $('scrub').max = S.maxLen;
     renderInfo();
     renderCompare();
