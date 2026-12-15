@@ -26,6 +26,12 @@ An interactive sorting-algorithm visualizer. Watch nine algorithms work one oper
 | `R` | Restart |
 | `N` | New random input |
 
+## Check a race
+
+Enter `0, 0, 0` and race Bubble sort against Radix sort. Bubble sort makes two comparisons. Radix sort reads and writes the three zeros once each. The comparison table shows two and six steps respectively.
+
+Every comparison, swap, write and explicit read costs one race step. A swap counts once. Explicit reads are the reads into radix buckets. The model excludes setup, buffer copies and visual markers. It measures a teaching trace, so it cannot predict elapsed time. Single-algorithm playback includes separate visual steps for the pivot, range and sorted marks.
+
 ## How it works
 
 The design separates the algorithms from the animation.
